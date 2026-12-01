@@ -1092,8 +1092,8 @@
         let kmGravel = parseFloat(document.getElementById('kmGravel').value) || 0;
         let rateD = parseFloat(document.getElementById('rateD').value) || 0;
 
-        let pavedAmt = lit * kmPaved * rateB;
-        let gravelAmt = lit * kmGravel * rateD;
+        let pavedAmt = (lit * kmPaved * rateB) / 100;
+        let gravelAmt = (lit * kmGravel * rateD) / 100;
         let transAmt = pavedAmt + gravelAmt;
 
         let lLit = parseFloat(document.getElementById('lLit').value) || 0;
