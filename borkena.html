@@ -66,6 +66,7 @@
         .btn-primary:disabled { background-color: #b0bec5; cursor: not-allowed; }
         .btn-secondary { background-color: #546e7a; color: white; }
         .btn-add-transport { background-color: #0277bd; color: white; }
+        .btn-add-product { background-color: #00695c; color: white; }
         .btn-pass { background-color: #6a1b9a; color: white; }
         .btn-meku { background-color: #2e7d32; color: white; }
         .btn-excel { background-color: #1b5e20; color: white; }
@@ -123,6 +124,7 @@
                 <button type="button" class="btn-pass" onclick="openPasswordChoiceModal()">🔑 Password አስገባ / ቀይር</button>
                 <button type="button" class="btn-secondary" onclick="resetSelection()">🔄 ድርጅት / ትራንስፖርት ቀይር</button>
                 <button type="button" class="btn-add-transport" onclick="promptAddCustomTransport()">➕ ትራንስፖርት ጨምር</button>
+                <button type="button" class="btn-add-product" onclick="promptAddCustomProduct()">➕ ምርት ጨምር</button>
             </div>
         </div>
 
@@ -323,8 +325,6 @@
     const BASE_TRANSPORTS = ["Borkena", "Dynamic", "Abat Tebabari", "Borkena Tebabari", "Abat"];
     const CUSTOM_PRODUCTS_KEY = "borkena_custom_products_v1";
     const BASE_PRODUCTS = ["AGO", "MGR", "HFO"];
-    const ADD_NEW_PRODUCT_VALUE = "__ADD_NEW_PRODUCT__";
-    let lastValidProduct = "AGO";
 
     function loadProductList() {
         let custom = [];
@@ -374,9 +374,18 @@
             const sel = (prod.toLowerCase() === String(selectedValue).toLowerCase()) ? ' selected' : '';
             html += `<option value="${prod}"${sel}>${prod}</option>`;
         });
-        html += `<option value="${ADD_NEW_PRODUCT_VALUE}">➕ ሌላ ምርት ጨምር (Add Product)</option>`;
         selectEl.innerHTML = html;
-        lastValidProduct = selectEl.value || "AGO";
+    }
+
+    function promptAddCustomProduct() {
+        const rawProd = prompt("➕ አዲስ የምርት ስም ያስገቡ (Add New Product Name):");
+        if (rawProd === null) return;
+        const savedProd = saveCustomProductName(rawProd);
+        if (!savedProd) {
+            alert("⚠️ እባክዎ ትክክለኛ የምርት ስም ያስገቡ!");
+            return;
+        }
+        handleProductChange();
     }
 
     function loadTransportList() {
@@ -649,27 +658,10 @@
     }
 
     function handleProductChange() {
-        const selectEl = document.getElementById('product');
-        if (selectEl.value === ADD_NEW_PRODUCT_VALUE) {
-            const rawProd = prompt("➕ አዲስ የምርት ስም ያስገቡ (Add New Product Name):");
-            if (rawProd === null || !rawProd.trim()) {
-                selectEl.value = lastValidProduct || "AGO";
-                return;
-            }
-            const savedProd = saveCustomProductName(rawProd);
-            if (!savedProd) {
-                selectEl.value = lastValidProduct || "AGO";
-                return;
-            }
-            lastValidProduct = savedProd;
-        } else {
-            lastValidProduct = selectEl.value;
-        }
-
         const currentDest = document.getElementById('destin').value;
         const match = findMatchedStation(currentDest);
         if (match) {
-            const prod = selectEl.value;
+            const prod = document.getElementById('product').value;
             const resolvedDed = resolveDedRateForStation(match, prod);
             if (resolvedDed !== "") {
                 document.getElementById('dedRate').value = resolvedDed;
@@ -1052,9 +1044,6 @@
         let netPaymentVal = parseFloat(document.getElementById('netPayment').value) || 0;
         let origVal = document.getElementById('orig').value.trim() || DEFAULT_ORIG;
 
-        let prodVal = document.getElementById('product').value;
-        if (prodVal === ADD_NEW_PRODUCT_VALUE) prodVal = lastValidProduct || "AGO";
-
         let item = {
             company: currentCompany,
             transportType: currentTransport,
@@ -1064,7 +1053,7 @@
             destin: document.getElementById('destin').value,
             orig: origVal,
             dealer: document.getElementById('dealer').value,
-            product: prodVal,
+            product: document.getElementById('product').value,
             litter: parseFloat(litter) || 0,
             kmPaved: kmPavedVal,
             rateB: rateBVal,
