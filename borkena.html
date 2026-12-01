@@ -321,6 +321,63 @@
     const PASS_STORAGE_KEY = "borkena_custom_passwords_v1";
     const CUSTOM_TRANSPORTS_KEY = "borkena_custom_transports_v1";
     const BASE_TRANSPORTS = ["Borkena", "Dynamic", "Abat Tebabari", "Borkena Tebabari", "Abat"];
+    const CUSTOM_PRODUCTS_KEY = "borkena_custom_products_v1";
+    const BASE_PRODUCTS = ["AGO", "MGR", "HFO"];
+    const ADD_NEW_PRODUCT_VALUE = "__ADD_NEW_PRODUCT__";
+    let lastValidProduct = "AGO";
+
+    function loadProductList() {
+        let custom = [];
+        try {
+            const raw = localStorage.getItem(CUSTOM_PRODUCTS_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) custom = parsed;
+            }
+        } catch (e) {}
+        const merged = [...BASE_PRODUCTS];
+        custom.forEach(p => {
+            const cleaned = String(p || "").trim();
+            if (cleaned && !merged.some(m => m.toLowerCase() === cleaned.toLowerCase())) {
+                merged.push(cleaned);
+            }
+        });
+        return merged;
+    }
+
+    function saveCustomProductName(newName) {
+        const cleaned = String(newName || "").trim();
+        if (!cleaned) return null;
+        const list = loadProductList();
+        const existing = list.find(p => p.toLowerCase() === cleaned.toLowerCase());
+        if (existing) {
+            renderProductOptions(existing);
+            return existing;
+        }
+        let custom = [];
+        try {
+            const raw = localStorage.getItem(CUSTOM_PRODUCTS_KEY);
+            if (raw) custom = JSON.parse(raw) || [];
+        } catch (e) {}
+        custom.push(cleaned);
+        localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(custom));
+        renderProductOptions(cleaned);
+        return cleaned;
+    }
+
+    function renderProductOptions(selectedValue = "AGO") {
+        const selectEl = document.getElementById('product');
+        if (!selectEl) return;
+        const list = loadProductList();
+        let html = '';
+        list.forEach(prod => {
+            const sel = (prod.toLowerCase() === String(selectedValue).toLowerCase()) ? ' selected' : '';
+            html += `<option value="${prod}"${sel}>${prod}</option>`;
+        });
+        html += `<option value="${ADD_NEW_PRODUCT_VALUE}">➕ ሌላ ምርት ጨምር (Add Product)</option>`;
+        selectEl.innerHTML = html;
+        lastValidProduct = selectEl.value || "AGO";
+    }
 
     function loadTransportList() {
         let custom = [];
@@ -592,10 +649,27 @@
     }
 
     function handleProductChange() {
+        const selectEl = document.getElementById('product');
+        if (selectEl.value === ADD_NEW_PRODUCT_VALUE) {
+            const rawProd = prompt("➕ አዲስ የምርት ስም ያስገቡ (Add New Product Name):");
+            if (rawProd === null || !rawProd.trim()) {
+                selectEl.value = lastValidProduct || "AGO";
+                return;
+            }
+            const savedProd = saveCustomProductName(rawProd);
+            if (!savedProd) {
+                selectEl.value = lastValidProduct || "AGO";
+                return;
+            }
+            lastValidProduct = savedProd;
+        } else {
+            lastValidProduct = selectEl.value;
+        }
+
         const currentDest = document.getElementById('destin').value;
         const match = findMatchedStation(currentDest);
         if (match) {
-            const prod = document.getElementById('product').value;
+            const prod = selectEl.value;
             const resolvedDed = resolveDedRateForStation(match, prod);
             if (resolvedDed !== "") {
                 document.getElementById('dedRate').value = resolvedDed;
@@ -646,12 +720,13 @@
     }
 
     function setProductSelectValue(val) {
-        const selectEl = document.getElementById('product');
-        const cleaned = String(val || "AGO").trim().toUpperCase();
-        if (["AGO", "MGR", "HFO"].includes(cleaned)) {
-            selectEl.value = cleaned;
+        const cleaned = String(val || "AGO").trim() || "AGO";
+        const list = loadProductList();
+        const existing = list.find(p => p.toLowerCase() === cleaned.toLowerCase());
+        if (existing) {
+            renderProductOptions(existing);
         } else {
-            selectEl.value = "AGO";
+            saveCustomProductName(cleaned);
         }
     }
 
@@ -736,6 +811,7 @@
     let comment1Text = "";
     let comment2Text = "";
     renderTransportOptions();
+    renderProductOptions("AGO");
     setTodayDateField();
 
     function validateNumbersOnly(input, errorId) {
@@ -976,6 +1052,9 @@
         let netPaymentVal = parseFloat(document.getElementById('netPayment').value) || 0;
         let origVal = document.getElementById('orig').value.trim() || DEFAULT_ORIG;
 
+        let prodVal = document.getElementById('product').value;
+        if (prodVal === ADD_NEW_PRODUCT_VALUE) prodVal = lastValidProduct || "AGO";
+
         let item = {
             company: currentCompany,
             transportType: currentTransport,
@@ -985,7 +1064,7 @@
             destin: document.getElementById('destin').value,
             orig: origVal,
             dealer: document.getElementById('dealer').value,
-            product: document.getElementById('product').value,
+            product: prodVal,
             litter: parseFloat(litter) || 0,
             kmPaved: kmPavedVal,
             rateB: rateBVal,
