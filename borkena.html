@@ -65,6 +65,7 @@
         .btn-primary { background-color: #003366; color: white; }
         .btn-primary:disabled { background-color: #b0bec5; cursor: not-allowed; }
         .btn-secondary { background-color: #546e7a; color: white; }
+        .btn-transport-bil { background-color: #0277bd; color: white; }
         .btn-pass { background-color: #6a1b9a; color: white; }
         .btn-meku { background-color: #2e7d32; color: white; }
         .btn-excel { background-color: #1b5e20; color: white; }
@@ -113,6 +114,7 @@
                 <option value="Abat Tebabari">Abat Tebabari</option>
                 <option value="Borkena Tebabari">Borkena Tebabari</option>
                 <option value="Abat">Abat</option>
+                <option value="Bil">Bil</option>
             </select>
         </div>
     </div>
@@ -126,6 +128,7 @@
             <div class="top-bar-actions">
                 <button type="button" class="btn-pass" onclick="openPasswordChoiceModal()">🔑 Password አስገባ / ቀይር</button>
                 <button type="button" class="btn-secondary" onclick="resetSelection()">🔄 ድርጅት / ትራንስፖርት ቀይር</button>
+                <button type="button" class="btn-transport-bil" onclick="switchToBilTransport()">🚚 Bil</button>
             </div>
         </div>
 
@@ -739,6 +742,20 @@
 
             await loadQueueFromServer();
         }
+    }
+
+    async function switchToBilTransport() {
+        if (!currentCompany) {
+            currentCompany = "Habesha";
+        }
+        currentTransport = "Bil";
+        document.getElementById('gateCompany').value = currentCompany;
+        document.getElementById('gateTransport').value = currentTransport;
+        document.getElementById('displayCompany').innerText = currentCompany;
+        document.getElementById('displayTransport').innerText = currentTransport;
+        document.getElementById('selectionGate').style.display = "none";
+        document.getElementById('mainWorkspace').style.display = "block";
+        await loadQueueFromServer();
     }
 
     function getLocalQueueKey() {
