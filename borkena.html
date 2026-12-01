@@ -67,6 +67,7 @@
         .btn-secondary { background-color: #546e7a; color: white; }
         .btn-add-transport { background-color: #0277bd; color: white; }
         .btn-add-product { background-color: #00695c; color: white; }
+        .btn-manage-custom { background-color: #b71c1c; color: white; }
         .btn-pass { background-color: #6a1b9a; color: white; }
         .btn-meku { background-color: #2e7d32; color: white; }
         .btn-excel { background-color: #1b5e20; color: white; }
@@ -78,15 +79,20 @@
         .action-group-col { display: flex; flex-direction: column; gap: 8px; }
         .action-row { display: flex; gap: 8px; flex-wrap: wrap; }
 
-        /* Password Choice Modal */
+        /* Modals */
         .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; justify-content: center; align-items: center; padding: 15px; }
-        .modal-card { background: #ffffff; max-width: 440px; width: 100%; border-radius: 10px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); border-top: 5px solid #6a1b9a; }
+        .modal-card { background: #ffffff; max-width: 480px; width: 100%; border-radius: 10px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); border-top: 5px solid #6a1b9a; max-height: 85vh; overflow-y: auto; }
         .modal-card h3 { margin: 0 0 8px 0; color: #003366; font-size: 1.2rem; }
         .modal-card p { margin: 0 0 16px 0; color: #555; font-size: 0.9rem; }
         .choice-btn-list { display: flex; flex-direction: column; gap: 10px; }
         .choice-btn { width: 100%; text-align: left; padding: 12px 14px; border-radius: 6px; border: 1px solid #cfd8dc; background: #f8fafc; color: #1e293b; font-size: 0.92rem; display: flex; justify-content: space-between; align-items: center; }
         .choice-btn:hover { background: #ede7f6; border-color: #6a1b9a; color: #4a148c; }
         .modal-footer { margin-top: 16px; display: flex; justify-content: flex-end; }
+        .custom-manage-section { margin-top: 14px; }
+        .custom-manage-section h4 { margin: 0 0 8px 0; color: #003366; font-size: 0.98rem; border-bottom: 1px solid #cfd8dc; padding-bottom: 4px; }
+        .custom-item-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border: 1px solid #e0e0e0; border-radius: 5px; margin-bottom: 6px; background: #fafafa; }
+        .custom-item-row span { font-weight: bold; color: #222; }
+        .empty-note { color: #757575; font-size: 0.85rem; font-style: italic; padding: 6px 0; }
     </style>
 </head>
 <body>
@@ -125,6 +131,7 @@
                 <button type="button" class="btn-secondary" onclick="resetSelection()">🔄 ድርጅት / ትራንስፖርት ቀይር</button>
                 <button type="button" class="btn-add-transport" onclick="promptAddCustomTransport()">➕ ትራንስፖርት ጨምር</button>
                 <button type="button" class="btn-add-product" onclick="promptAddCustomProduct()">➕ ምርት ጨምር</button>
+                <button type="button" class="btn-manage-custom" onclick="openManageCustomModal()">🗑️ ትራንስፖርት / ምርት ሰርዝ</button>
             </div>
         </div>
 
@@ -313,6 +320,28 @@
     </div>
 </div>
 
+<!-- አዲስ የተጨመሩ ትራንስፖርቶችን እና ምርቶችን ማጥፊያ ሳጥን -->
+<div id="manageCustomModal" class="modal-backdrop">
+    <div class="modal-card" style="border-top-color: #b71c1c;">
+        <h3>🗑️ የተጨመሩ ትራንስፖርቶችን / ምርቶችን ሰርዝ</h3>
+        <p>ማጥፋት የሚፈልጉትን አዲስ የተጨመረ ስም ከታች ይሰርዙ፦</p>
+
+        <div class="custom-manage-section">
+            <h4>🚚 የተጨመሩ ትራንስፖርቶች (Custom Transports)</h4>
+            <div id="customTransportManageList"></div>
+        </div>
+
+        <div class="custom-manage-section">
+            <h4>⛽ የተጨመሩ ምርቶች (Custom Products)</h4>
+            <div id="customProductManageList"></div>
+        </div>
+
+        <div class="modal-footer">
+            <button type="button" class="btn-secondary" onclick="closeManageCustomModal()">ዝጋ (Close)</button>
+        </div>
+    </div>
+</div>
+
 <script>
     const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const DEFAULT_ORIG = "Djibouti";
@@ -326,15 +355,105 @@
     const CUSTOM_PRODUCTS_KEY = "borkena_custom_products_v1";
     const BASE_PRODUCTS = ["AGO", "MGR", "HFO"];
 
-    function loadProductList() {
-        let custom = [];
+    function getCustomTransportsOnly() {
+        try {
+            const raw = localStorage.getItem(CUSTOM_TRANSPORTS_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    return parsed.map(x => String(x || "").trim()).filter(Boolean);
+                }
+            }
+        } catch (e) {}
+        return [];
+    }
+
+    function getCustomProductsOnly() {
         try {
             const raw = localStorage.getItem(CUSTOM_PRODUCTS_KEY);
             if (raw) {
                 const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) custom = parsed;
+                if (Array.isArray(parsed)) {
+                    return parsed.map(x => String(x || "").trim()).filter(Boolean);
+                }
             }
         } catch (e) {}
+        return [];
+    }
+
+    function openManageCustomModal() {
+        renderManageCustomLists();
+        document.getElementById('manageCustomModal').style.display = 'flex';
+    }
+
+    function closeManageCustomModal() {
+        document.getElementById('manageCustomModal').style.display = 'none';
+    }
+
+    function renderManageCustomLists() {
+        const transBox = document.getElementById('customTransportManageList');
+        const prodBox = document.getElementById('customProductManageList');
+
+        const customTrans = getCustomTransportsOnly();
+        if (customTrans.length === 0) {
+            transBox.innerHTML = '<div class="empty-note">ምንም አዲስ የተጨመረ ትራንስፖርት የለም።</div>';
+        } else {
+            transBox.innerHTML = customTrans.map((name, idx) => `
+                <div class="custom-item-row">
+                    <span>${name}</span>
+                    <button type="button" class="btn-delete" onclick="deleteCustomTransportItem(${idx})">🗑️ ሰርዝ</button>
+                </div>
+            `).join('');
+        }
+
+        const customProds = getCustomProductsOnly();
+        if (customProds.length === 0) {
+            prodBox.innerHTML = '<div class="empty-note">ምንም አዲስ የተጨመረ ምርት የለም።</div>';
+        } else {
+            prodBox.innerHTML = customProds.map((name, idx) => `
+                <div class="custom-item-row">
+                    <span>${name}</span>
+                    <button type="button" class="btn-delete" onclick="deleteCustomProductItem(${idx})">🗑️ ሰርዝ</button>
+                </div>
+            `).join('');
+        }
+    }
+
+    async function deleteCustomTransportItem(idx) {
+        const customTrans = getCustomTransportsOnly();
+        const target = customTrans[idx];
+        if (!target) return;
+        if (!confirm(`⚠️ "${target}" የተባለውን ትራንስፖርት በእርግጥ ማጥፋት ይፈልጋሉ?`)) return;
+
+        customTrans.splice(idx, 1);
+        localStorage.setItem(CUSTOM_TRANSPORTS_KEY, JSON.stringify(customTrans));
+        renderTransportOptions(currentTransport);
+        renderManageCustomLists();
+
+        if (currentTransport && currentTransport.toLowerCase() === target.toLowerCase()) {
+            alert(`ℹ️ "${target}" ስለጠፋ ወደ መጀመሪያው መምረጫ ተመልሰዋል።`);
+            closeManageCustomModal();
+            resetSelection();
+        }
+    }
+
+    function deleteCustomProductItem(idx) {
+        const customProds = getCustomProductsOnly();
+        const target = customProds[idx];
+        if (!target) return;
+        if (!confirm(`⚠️ "${target}" የተባለውን ምርት በእርግጥ ማጥፋት ይፈልጋሉ?`)) return;
+
+        const currentSelectedProd = document.getElementById('product').value;
+        customProds.splice(idx, 1);
+        localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(customProds));
+
+        const nextSelected = (currentSelectedProd.toLowerCase() === target.toLowerCase()) ? "AGO" : currentSelectedProd;
+        renderProductOptions(nextSelected);
+        renderManageCustomLists();
+    }
+
+    function loadProductList() {
+        const custom = getCustomProductsOnly();
         const merged = [...BASE_PRODUCTS];
         custom.forEach(p => {
             const cleaned = String(p || "").trim();
@@ -354,11 +473,7 @@
             renderProductOptions(existing);
             return existing;
         }
-        let custom = [];
-        try {
-            const raw = localStorage.getItem(CUSTOM_PRODUCTS_KEY);
-            if (raw) custom = JSON.parse(raw) || [];
-        } catch (e) {}
+        const custom = getCustomProductsOnly();
         custom.push(cleaned);
         localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(custom));
         renderProductOptions(cleaned);
@@ -389,14 +504,7 @@
     }
 
     function loadTransportList() {
-        let custom = [];
-        try {
-            const raw = localStorage.getItem(CUSTOM_TRANSPORTS_KEY);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed)) custom = parsed;
-            }
-        } catch (e) {}
+        const custom = getCustomTransportsOnly();
         const merged = [...BASE_TRANSPORTS];
         custom.forEach(t => {
             const cleaned = String(t || "").trim();
@@ -414,11 +522,7 @@
         const existing = list.find(t => t.toLowerCase() === cleaned.toLowerCase());
         if (existing) return existing;
 
-        let custom = [];
-        try {
-            const raw = localStorage.getItem(CUSTOM_TRANSPORTS_KEY);
-            if (raw) custom = JSON.parse(raw) || [];
-        } catch (e) {}
+        const custom = getCustomTransportsOnly();
         custom.push(cleaned);
         localStorage.setItem(CUSTOM_TRANSPORTS_KEY, JSON.stringify(custom));
         renderTransportOptions(cleaned);
