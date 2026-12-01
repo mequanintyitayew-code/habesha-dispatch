@@ -684,7 +684,7 @@
         { station: "HARGELE", dealer: "Wolella", paved: 840, gravel: 427 },
         { station: "HAWASSA", dealer: "Netsanet", paved: 1053, gravel: 0 },
         { station: "HIBIR CONSTRUCTION B/D", dealer: "Hibir", paved: 936, gravel: 0 },
-        { station: "HIBIR WORABE", dealer: "Hibir", paved: 1033, gravel: 20, isSpecial: true, dedRate: 251.36 },
+        { station: "Hibir Constraction", dealer: "Hibir", paved: 1033, gravel: 20, isSpecial: true, dedRate: 251.36 },
         { station: "JIGJIGA (SOMALIA POLICE)", dealer: "S.P.R", paved: 256, gravel: 239 },
         { station: "JINKA", dealer: "Ejigu", paved: 1528, gravel: 0 },
         { station: "KESA", dealer: "Tafere", paved: 1060, gravel: 0 },
@@ -733,8 +733,14 @@
         const q = normalizeStationName(rawDest);
         if (!q || q.length < 2) return null;
 
-        if (q === "worabe" || q.includes("hibir worabe") || q.includes("worabe hibir")) {
-            const exactWorabe = STATION_MASTER_DATA.find(item => normalizeStationName(item.station) === "hibir worabe");
+        if (
+            q === "worabe" ||
+            q.includes("hibir worabe") ||
+            q.includes("worabe hibir") ||
+            q.includes("hibir constraction") ||
+            q.includes("hibir construction")
+        ) {
+            const exactWorabe = STATION_MASTER_DATA.find(item => normalizeStationName(item.station) === "hibir constraction");
             if (exactWorabe) return exactWorabe;
         }
         if (q.includes("diyuan") || q.includes("di yuan")) {
@@ -999,6 +1005,62 @@
         return 'borkena_queue_' + currentCompany + '_' + currentTransport;
     }
 
+    function saveKnownBatchReference(items) {
+        if (!Array.isArray(items) || items.length === 0) return;
+        try {
+            const refKey = 'borkena_known_fdc_details_v1';
+            const raw = localStorage.getItem(refKey);
+            const mapObj = raw ? (JSON.parse(raw) || {}) : {};
+            items.forEach(it => {
+                if (it && it.fdc) {
+                    mapObj[String(it.fdc).trim()] = {
+                        fdc: String(it.fdc).trim(),
+                        destin: it.destin || "",
+                        kmPaved: it.kmPaved ?? it.km_paved ?? "",
+                        rateB: it.rateB ?? it.rate_b ?? "",
+                        kmGravel: it.kmGravel ?? it.km_gravel ?? "",
+                        rateD: it.rateD ?? it.rate_d ?? "",
+                        transAmt: it.transAmt ?? it.trans_amt ?? "",
+                        lLit: it.lLit ?? it.l_lit ?? "",
+                        dedRate: it.dedRate ?? it.ded_rate ?? "",
+                        birr: it.birr ?? "",
+                        netPayment: it.netPayment ?? it.net_payment ?? ""
+                    };
+                }
+            });
+            localStorage.setItem(refKey, JSON.stringify(mapObj));
+        } catch (e) {}
+    }
+
+    function getKnownFdcMap() {
+        const merged = {};
+        try {
+            const refKey = 'borkena_known_fdc_details_v1';
+            const rawRef = localStorage.getItem(refKey);
+            if (rawRef) {
+                Object.assign(merged, JSON.parse(rawRef) || {});
+            }
+        } catch (e) {}
+
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith('borkena_queue_')) {
+                    const arr = JSON.parse(localStorage.getItem(k) || '[]');
+                    if (Array.isArray(arr)) {
+                        arr.forEach(it => {
+                            if (it && it.fdc) {
+                                merged[String(it.fdc).trim()] = { ...merged[String(it.fdc).trim()], ...it };
+                            }
+                        });
+                    }
+                }
+            }
+        } catch (e) {}
+
+        return merged;
+    }
+
     async function loadQueueFromServer() {
         queueList = [];
         isApproved1 = false;
@@ -1032,11 +1094,13 @@
                     comment1Text = data.comment1Text || "";
                     comment2Text = data.comment2Text || "";
                     localStorage.setItem(getLocalQueueKey(), JSON.stringify(queueList));
+                    saveKnownBatchReference(queueList);
                     updateApprovalUI();
                     renderQueue();
                     return;
                 } else if (localItems.length > 0) {
                     queueList = localItems;
+                    saveKnownBatchReference(queueList);
                     await persistQueueState(true);
                     updateApprovalUI();
                     renderQueue();
@@ -1048,6 +1112,7 @@
         }
 
         queueList = localItems;
+        saveKnownBatchReference(queueList);
         updateApprovalUI();
         renderQueue();
     }
@@ -1056,6 +1121,7 @@
         if (currentCompany && currentTransport) {
             localStorage.setItem(getLocalQueueKey(), JSON.stringify(queueList));
         }
+        saveKnownBatchReference(queueList);
         if (!syncServer || !currentCompany || !currentTransport) return;
 
         try {
@@ -1595,6 +1661,7 @@
         }
 
         try {
+            saveKnownBatchReference(queueList);
             let res = await fetch('/api/save_batch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -1621,6 +1688,7 @@
 
     async function openHabeshaDatabase() {
         const passwords = loadCustomPasswords();
+        const knownFdcMap = getKnownFdcMap();
         let res = await fetch('/api/records');
         let allRecords = await res.json();
         let filteredRecords = allRecords.filter(r => r.company === currentCompany && r.transportType === currentTransport);
@@ -1634,18 +1702,20 @@
                 tbodyHtml = `<tr><td colspan="21">ምንም የተመዘገበ መረጃ አልተገኘም</td></tr>`;
             } else {
                 records.forEach(r => {
-                    const lit = parseFloat(r.litter) || 0;
-                    const matchedSt = findMatchedStation(r.destin);
+                    const fdcKey = String(r.fdc || "").trim();
+                    const refItem = knownFdcMap[fdcKey] || {};
+                    const lit = parseFloat(r.litter ?? refItem.litter) || 0;
+                    const matchedSt = findMatchedStation(r.destin || refItem.destin);
 
-                    const rawKmPaved = r.kmPaved ?? r.km_paved;
-                    const rawKmGravel = r.kmGravel ?? r.km_gravel;
-                    const rawRateB = r.rateB ?? r.rate_b ?? r.rate;
-                    const rawRateD = r.rateD ?? r.rate_d;
-                    const rawTransAmt = r.transAmt ?? r.trans_amt;
-                    const rawLLit = r.lLit ?? r.l_lit;
-                    const rawDedRate = r.dedRate ?? r.ded_rate;
-                    const rawBirr = r.birr;
-                    const rawNetPay = r.netPayment ?? r.net_payment;
+                    const rawKmPaved = r.kmPaved ?? r.km_paved ?? refItem.kmPaved ?? refItem.km_paved;
+                    const rawKmGravel = r.kmGravel ?? r.km_gravel ?? refItem.kmGravel ?? refItem.km_gravel;
+                    const rawRateB = r.rateB ?? r.rate_b ?? r.rate ?? refItem.rateB ?? refItem.rate_b;
+                    const rawRateD = r.rateD ?? r.rate_d ?? refItem.rateD ?? refItem.rate_d;
+                    const rawTransAmt = r.transAmt ?? r.trans_amt ?? refItem.transAmt ?? refItem.trans_amt;
+                    const rawLLit = r.lLit ?? r.l_lit ?? refItem.lLit ?? refItem.l_lit;
+                    const rawDedRate = r.dedRate ?? r.ded_rate ?? refItem.dedRate ?? refItem.ded_rate;
+                    const rawBirr = r.birr ?? refItem.birr;
+                    const rawNetPay = r.netPayment ?? r.net_payment ?? refItem.netPayment ?? refItem.net_payment;
 
                     const rateBNum = (rawRateB !== undefined && rawRateB !== null && rawRateB !== "") ? (parseFloat(rawRateB) || 0) : 0;
                     let rateDNum = (rawRateD !== undefined && rawRateD !== null && rawRateD !== "") ? (parseFloat(rawRateD) || 0) : 0;
@@ -1672,7 +1742,7 @@
                     const kmGravel = (rawKmGravel !== undefined && rawKmGravel !== null && rawKmGravel !== "") ? String(kmGravelNum) : (kmGravelNum ? String(kmGravelNum) : "");
                     const rateD = rateDNum || "";
 
-                    const resolvedDed = matchedSt ? resolveDedRateForStation(matchedSt, r.product) : "";
+                    const resolvedDed = matchedSt ? resolveDedRateForStation(matchedSt, r.product || refItem.product) : "";
                     let dedRateNum = (rawDedRate !== undefined && rawDedRate !== null && rawDedRate !== "")
                         ? (parseFloat(rawDedRate) || 0)
                         : (resolvedDed !== "" ? (parseFloat(resolvedDed) || 0) : 0);
