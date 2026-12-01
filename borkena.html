@@ -1648,7 +1648,7 @@
                     const rawNetPay = r.netPayment ?? r.net_payment;
 
                     const rateBNum = (rawRateB !== undefined && rawRateB !== null && rawRateB !== "") ? (parseFloat(rawRateB) || 0) : 0;
-                    const rateDNum = (rawRateD !== undefined && rawRateD !== null && rawRateD !== "") ? (parseFloat(rawRateD) || 0) : 0;
+                    let rateDNum = (rawRateD !== undefined && rawRateD !== null && rawRateD !== "") ? (parseFloat(rawRateD) || 0) : 0;
                     const transAmtVal = (rawTransAmt !== undefined && rawTransAmt !== null && rawTransAmt !== "") ? (parseFloat(rawTransAmt) || 0) : 0;
 
                     let kmPavedNum = (rawKmPaved !== undefined && rawKmPaved !== null && rawKmPaved !== "") ? (parseFloat(rawKmPaved) || 0) : 0;
@@ -1660,6 +1660,9 @@
                     }
                     if (!kmPavedNum && !kmGravelNum && lit > 0 && rateBNum > 0 && transAmtVal > 0) {
                         kmPavedNum = Math.round((transAmtVal * 100) / (lit * rateBNum));
+                    }
+                    if (!rateDNum && matchedSt) {
+                        rateDNum = matchedSt.isSpecial ? parseFloat(SPECIAL_RATE_D) : parseFloat(DEFAULT_RATE_D);
                     }
 
                     const computedTrans = ((lit * kmPavedNum * rateBNum) / 100) + ((lit * kmGravelNum * rateDNum) / 100);
