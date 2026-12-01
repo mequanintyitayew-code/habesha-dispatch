@@ -1671,10 +1671,29 @@
                     const rateB = rateBNum || "";
                     const kmGravel = (rawKmGravel !== undefined && rawKmGravel !== null && rawKmGravel !== "") ? String(kmGravelNum) : (kmGravelNum ? String(kmGravelNum) : "");
                     const rateD = rateDNum || "";
-                    const lLit = (rawLLit !== undefined && rawLLit !== null && rawLLit !== "") ? rawLLit : "";
-                    const dedRate = (rawDedRate !== undefined && rawDedRate !== null && rawDedRate !== "") ? rawDedRate : "";
-                    const birrAmt = (rawBirr !== undefined && rawBirr !== null && rawBirr !== "") ? (parseFloat(rawBirr) || 0) : ((parseFloat(lLit) || 0) * (parseFloat(dedRate) || 0));
-                    const netPay = (rawNetPay !== undefined && rawNetPay !== null && rawNetPay !== "" && parseFloat(rawNetPay) > 0) ? (parseFloat(rawNetPay) || 0) : (transAmt - birrAmt);
+
+                    const resolvedDed = matchedSt ? resolveDedRateForStation(matchedSt, r.product) : "";
+                    let dedRateNum = (rawDedRate !== undefined && rawDedRate !== null && rawDedRate !== "")
+                        ? (parseFloat(rawDedRate) || 0)
+                        : (resolvedDed !== "" ? (parseFloat(resolvedDed) || 0) : 0);
+
+                    const explicitNetPay = (rawNetPay !== undefined && rawNetPay !== null && rawNetPay !== "") ? (parseFloat(rawNetPay) || 0) : 0;
+                    let birrAmt = (rawBirr !== undefined && rawBirr !== null && rawBirr !== "") ? (parseFloat(rawBirr) || 0) : 0;
+                    if (!birrAmt && explicitNetPay > 0 && transAmt > explicitNetPay) {
+                        birrAmt = Number((transAmt - explicitNetPay).toFixed(2));
+                    }
+
+                    let lLitNum = (rawLLit !== undefined && rawLLit !== null && rawLLit !== "") ? (parseFloat(rawLLit) || 0) : 0;
+                    if (!lLitNum && birrAmt > 0 && dedRateNum > 0) {
+                        lLitNum = Math.round(birrAmt / dedRateNum);
+                        birrAmt = Number((lLitNum * dedRateNum).toFixed(2));
+                    } else if (!birrAmt && lLitNum > 0 && dedRateNum > 0) {
+                        birrAmt = Number((lLitNum * dedRateNum).toFixed(2));
+                    }
+
+                    const lLit = lLitNum ? String(lLitNum) : "";
+                    const dedRate = dedRateNum ? String(dedRateNum) : "";
+                    const netPay = explicitNetPay > 0 ? explicitNetPay : (transAmt - birrAmt);
 
                     tbodyHtml += `<tr id="row-${r.id}">
                         <td>${r.id}</td>
