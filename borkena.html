@@ -925,8 +925,16 @@
         };
 
         queueList.push(item);
+
+        // መረጃ ሲታከል / ሲስተካከል የቀድሞ Comment-ዎች ይጸዳሉ
+        comment1Text = "";
+        comment2Text = "";
+        isApproved1 = false;
+        isApproved2 = false;
+
         await persistQueueState(true);
         renderQueue();
+        updateApprovalUI();
         clearFormInputs();
     }
 
