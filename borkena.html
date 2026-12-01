@@ -1168,15 +1168,22 @@
             product: document.getElementById('product').value,
             litter: parseFloat(litter) || 0,
             kmPaved: kmPavedVal,
+            km_paved: kmPavedVal,
             rateB: rateBVal,
+            rate_b: rateBVal,
             kmGravel: kmGravelVal,
+            km_gravel: kmGravelVal,
             rateD: rateDVal,
+            rate_d: rateDVal,
             rate: rateBVal || rateDVal || 0,
             transAmt: transAmtVal,
             lLit: lLitVal,
+            l_lit: lLitVal,
             dedRate: dedRateVal,
+            ded_rate: dedRateVal,
             birr: birrVal,
-            netPayment: netPaymentVal
+            netPayment: netPaymentVal,
+            net_payment: netPaymentVal
         };
 
         queueList.push(item);
@@ -1626,20 +1633,43 @@
             } else {
                 records.forEach(r => {
                     const lit = parseFloat(r.litter) || 0;
-                    const kmPavedNum = (r.kmPaved !== undefined && r.kmPaved !== null && r.kmPaved !== "") ? (parseFloat(r.kmPaved) || 0) : 0;
-                    const kmGravelNum = (r.kmGravel !== undefined && r.kmGravel !== null && r.kmGravel !== "") ? (parseFloat(r.kmGravel) || 0) : 0;
-                    const rateBNum = (r.rateB !== undefined && r.rateB !== null && r.rateB !== "") ? (parseFloat(r.rateB) || 0) : (parseFloat(r.rate) || 0);
-                    const rateDNum = (r.rateD !== undefined && r.rateD !== null && r.rateD !== "") ? (parseFloat(r.rateD) || 0) : 0;
+                    const matchedSt = findMatchedStation(r.destin);
+
+                    const rawKmPaved = r.kmPaved ?? r.km_paved;
+                    const rawKmGravel = r.kmGravel ?? r.km_gravel;
+                    const rawRateB = r.rateB ?? r.rate_b ?? r.rate;
+                    const rawRateD = r.rateD ?? r.rate_d;
+                    const rawTransAmt = r.transAmt ?? r.trans_amt;
+                    const rawLLit = r.lLit ?? r.l_lit;
+                    const rawDedRate = r.dedRate ?? r.ded_rate;
+                    const rawBirr = r.birr;
+                    const rawNetPay = r.netPayment ?? r.net_payment;
+
+                    const rateBNum = (rawRateB !== undefined && rawRateB !== null && rawRateB !== "") ? (parseFloat(rawRateB) || 0) : 0;
+                    const rateDNum = (rawRateD !== undefined && rawRateD !== null && rawRateD !== "") ? (parseFloat(rawRateD) || 0) : 0;
+                    const transAmtVal = (rawTransAmt !== undefined && rawTransAmt !== null && rawTransAmt !== "") ? (parseFloat(rawTransAmt) || 0) : 0;
+
+                    let kmPavedNum = (rawKmPaved !== undefined && rawKmPaved !== null && rawKmPaved !== "") ? (parseFloat(rawKmPaved) || 0) : 0;
+                    let kmGravelNum = (rawKmGravel !== undefined && rawKmGravel !== null && rawKmGravel !== "") ? (parseFloat(rawKmGravel) || 0) : 0;
+
+                    if (!kmPavedNum && !kmGravelNum && matchedSt) {
+                        kmPavedNum = Number(matchedSt.paved) || 0;
+                        kmGravelNum = Number(matchedSt.gravel) || 0;
+                    }
+                    if (!kmPavedNum && !kmGravelNum && lit > 0 && rateBNum > 0 && transAmtVal > 0) {
+                        kmPavedNum = Math.round((transAmtVal * 100) / (lit * rateBNum));
+                    }
+
                     const computedTrans = ((lit * kmPavedNum * rateBNum) / 100) + ((lit * kmGravelNum * rateDNum) / 100);
-                    const transAmt = (r.transAmt !== undefined && r.transAmt !== null && r.transAmt !== "" && parseFloat(r.transAmt) > 0) ? (parseFloat(r.transAmt) || 0) : computedTrans;
+                    const transAmt = transAmtVal > 0 ? transAmtVal : computedTrans;
                     const kmPaved = kmPavedNum ? kmPavedNum.toLocaleString() : "";
                     const rateB = rateBNum || "";
                     const kmGravel = kmGravelNum ? kmGravelNum.toLocaleString() : "";
                     const rateD = rateDNum || "";
-                    const lLit = (r.lLit !== undefined && r.lLit !== null && r.lLit !== "") ? r.lLit : "";
-                    const dedRate = (r.dedRate !== undefined && r.dedRate !== null && r.dedRate !== "") ? r.dedRate : "";
-                    const birrAmt = (r.birr !== undefined && r.birr !== null && r.birr !== "") ? (parseFloat(r.birr) || 0) : ((parseFloat(lLit) || 0) * (parseFloat(dedRate) || 0));
-                    const netPay = (r.netPayment !== undefined && r.netPayment !== null && r.netPayment !== "" && parseFloat(r.netPayment) > 0) ? (parseFloat(r.netPayment) || 0) : (transAmt - birrAmt);
+                    const lLit = (rawLLit !== undefined && rawLLit !== null && rawLLit !== "") ? rawLLit : "";
+                    const dedRate = (rawDedRate !== undefined && rawDedRate !== null && rawDedRate !== "") ? rawDedRate : "";
+                    const birrAmt = (rawBirr !== undefined && rawBirr !== null && rawBirr !== "") ? (parseFloat(rawBirr) || 0) : ((parseFloat(lLit) || 0) * (parseFloat(dedRate) || 0));
+                    const netPay = (rawNetPay !== undefined && rawNetPay !== null && rawNetPay !== "" && parseFloat(rawNetPay) > 0) ? (parseFloat(rawNetPay) || 0) : (transAmt - birrAmt);
 
                     tbodyHtml += `<tr id="row-${r.id}">
                         <td>${r.id}</td>
