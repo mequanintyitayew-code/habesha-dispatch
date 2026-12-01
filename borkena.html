@@ -741,6 +741,14 @@
             const exactDiyuan = STATION_MASTER_DATA.find(item => normalizeStationName(item.station) === "di yuan ceramic");
             if (exactDiyuan) return exactDiyuan;
         }
+        if (q.includes("muger") || q.includes("mugere")) {
+            if (q.includes("tatek")) {
+                const exactTatek = STATION_MASTER_DATA.find(item => normalizeStationName(item.station) === "muger tatek");
+                if (exactTatek) return exactTatek;
+            }
+            const exactMuger = STATION_MASTER_DATA.find(item => normalizeStationName(item.station) === "muger cement");
+            if (exactMuger) return exactMuger;
+        }
 
         let match = STATION_MASTER_DATA.find(item => normalizeStationName(item.station) === q);
         if (!match) {
@@ -1356,8 +1364,7 @@
             comment2Text = "";
             updateApprovalUI();
             await persistQueueState(true);
-            alert("✅ 3ተኛው ኃላፊ ማረጋገጫው ተሳክቷል! ሙሉ የ Excel ቅጽ በመውረድ ላይ ነው...");
-            exportToExcel(false);
+            alert("✅ 3ተኛው ኃላፊ ማረጋገጫው ተሳክቷል! Excel ለማውረድ 'ወደ Excel አውርድ' የሚለውን ይጫኑ።");
         } else {
             alert("❌ የተሳሳተ የይለፍ ቃል!");
         }
@@ -1619,17 +1626,20 @@
             } else {
                 records.forEach(r => {
                     const lit = parseFloat(r.litter) || 0;
-                    const baseRate = parseFloat(r.rate) || 0;
-                    const fallbackTrans = lit * baseRate;
-                    const transAmt = (r.transAmt !== undefined && r.transAmt !== null && r.transAmt !== "") ? (parseFloat(r.transAmt) || 0) : fallbackTrans;
-                    const kmPaved = (r.kmPaved !== undefined && r.kmPaved !== null && r.kmPaved !== "") ? r.kmPaved : (baseRate ? baseRate : "");
-                    const rateB = (r.rateB !== undefined && r.rateB !== null && r.rateB !== "") ? r.rateB : (baseRate || "");
-                    const kmGravel = (r.kmGravel !== undefined && r.kmGravel !== null && r.kmGravel !== "") ? r.kmGravel : "";
-                    const rateD = (r.rateD !== undefined && r.rateD !== null && r.rateD !== "") ? r.rateD : "";
+                    const kmPavedNum = (r.kmPaved !== undefined && r.kmPaved !== null && r.kmPaved !== "") ? (parseFloat(r.kmPaved) || 0) : 0;
+                    const kmGravelNum = (r.kmGravel !== undefined && r.kmGravel !== null && r.kmGravel !== "") ? (parseFloat(r.kmGravel) || 0) : 0;
+                    const rateBNum = (r.rateB !== undefined && r.rateB !== null && r.rateB !== "") ? (parseFloat(r.rateB) || 0) : (parseFloat(r.rate) || 0);
+                    const rateDNum = (r.rateD !== undefined && r.rateD !== null && r.rateD !== "") ? (parseFloat(r.rateD) || 0) : 0;
+                    const computedTrans = ((lit * kmPavedNum * rateBNum) / 100) + ((lit * kmGravelNum * rateDNum) / 100);
+                    const transAmt = (r.transAmt !== undefined && r.transAmt !== null && r.transAmt !== "" && parseFloat(r.transAmt) > 0) ? (parseFloat(r.transAmt) || 0) : computedTrans;
+                    const kmPaved = kmPavedNum ? kmPavedNum.toLocaleString() : "";
+                    const rateB = rateBNum || "";
+                    const kmGravel = kmGravelNum ? kmGravelNum.toLocaleString() : "";
+                    const rateD = rateDNum || "";
                     const lLit = (r.lLit !== undefined && r.lLit !== null && r.lLit !== "") ? r.lLit : "";
                     const dedRate = (r.dedRate !== undefined && r.dedRate !== null && r.dedRate !== "") ? r.dedRate : "";
                     const birrAmt = (r.birr !== undefined && r.birr !== null && r.birr !== "") ? (parseFloat(r.birr) || 0) : ((parseFloat(lLit) || 0) * (parseFloat(dedRate) || 0));
-                    const netPay = (r.netPayment !== undefined && r.netPayment !== null && r.netPayment !== "") ? (parseFloat(r.netPayment) || 0) : (transAmt - birrAmt);
+                    const netPay = (r.netPayment !== undefined && r.netPayment !== null && r.netPayment !== "" && parseFloat(r.netPayment) > 0) ? (parseFloat(r.netPayment) || 0) : (transAmt - birrAmt);
 
                     tbodyHtml += `<tr id="row-${r.id}">
                         <td>${r.id}</td>
