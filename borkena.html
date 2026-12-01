@@ -1147,8 +1147,7 @@
         let rateBVal = parseFloat(document.getElementById('rateB').value);
         if (Number.isNaN(rateBVal)) rateBVal = parseFloat(DEFAULT_RATE_B);
         let kmGravelVal = parseFloat(document.getElementById('kmGravel').value) || 0;
-        let rateDVal = parseFloat(document.getElementById('rateD').value);
-        if (Number.isNaN(rateDVal)) rateDVal = parseFloat(DEFAULT_RATE_D);
+        let rateDVal = parseFloat(document.getElementById('rateD').value) || 0;
         let lLitVal = parseFloat(document.getElementById('lLit').value) || 0;
         let dedRateVal = parseFloat(document.getElementById('dedRate').value) || 0;
         let birrVal = parseFloat(document.getElementById('birr').value) || 0;
@@ -1234,7 +1233,7 @@
         document.getElementById('kmPaved').value = item.kmPaved || '';
         document.getElementById('rateB').value = (item.rateB !== undefined && item.rateB !== "") ? item.rateB : DEFAULT_RATE_B;
         document.getElementById('kmGravel').value = item.kmGravel || '';
-        document.getElementById('rateD').value = (item.rateD !== undefined && item.rateD !== "") ? item.rateD : DEFAULT_RATE_D;
+        document.getElementById('rateD').value = (item.rateD !== undefined && item.rateD !== "") ? item.rateD : "";
         document.getElementById('transAmt').value = item.transAmt || '';
         document.getElementById('lLit').value = item.lLit || '';
         document.getElementById('dedRate').value = item.dedRate || '';
@@ -1278,6 +1277,9 @@
             const bAmt = parseFloat(it.birr) || 0;
             const nPay = (it.netPayment !== undefined) ? (parseFloat(it.netPayment) || 0) : (tAmt - bAmt);
             const displayDate = formatToShortDate(it.date);
+            const kmPavedDisplay = (it.kmPaved !== undefined && it.kmPaved !== null && it.kmPaved !== "") ? String(it.kmPaved) : "";
+            const kmGravelDisplay = (it.kmGravel !== undefined && it.kmGravel !== null && it.kmGravel !== "") ? String(it.kmGravel) : "";
+            const rateDDisplay = (parseFloat(it.rateD) || 0) ? String(it.rateD) : "";
 
             sumTransAmt += tAmt;
             sumBirr += bAmt;
@@ -1293,10 +1295,10 @@
                 <td>${it.dealer}</td>
                 <td>${it.product}</td>
                 <td>${Number(it.litter || 0).toLocaleString()}</td>
-                <td>${it.kmPaved || ''}</td>
+                <td>${kmPavedDisplay}</td>
                 <td class="cell-rate">${it.rateB || ''}</td>
-                <td>${it.kmGravel || ''}</td>
-                <td class="cell-rate">${it.rateD || ''}</td>
+                <td>${kmGravelDisplay}</td>
+                <td class="cell-rate">${rateDDisplay}</td>
                 <td class="cell-yellow">${fmtNum(tAmt) || '0.00'}</td>
                 <td>${it.lLit || ''}</td>
                 <td>${it.dedRate || ''}</td>
@@ -1662,9 +1664,9 @@
 
                     const computedTrans = ((lit * kmPavedNum * rateBNum) / 100) + ((lit * kmGravelNum * rateDNum) / 100);
                     const transAmt = transAmtVal > 0 ? transAmtVal : computedTrans;
-                    const kmPaved = kmPavedNum ? kmPavedNum.toLocaleString() : "";
+                    const kmPaved = kmPavedNum ? String(kmPavedNum) : "";
                     const rateB = rateBNum || "";
-                    const kmGravel = kmGravelNum ? kmGravelNum.toLocaleString() : "";
+                    const kmGravel = (rawKmGravel !== undefined && rawKmGravel !== null && rawKmGravel !== "") ? String(kmGravelNum) : (kmGravelNum ? String(kmGravelNum) : "");
                     const rateD = rateDNum || "";
                     const lLit = (rawLLit !== undefined && rawLLit !== null && rawLLit !== "") ? rawLLit : "";
                     const dedRate = (rawDedRate !== undefined && rawDedRate !== null && rawDedRate !== "") ? rawDedRate : "";
