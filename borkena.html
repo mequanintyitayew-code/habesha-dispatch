@@ -65,7 +65,7 @@
         .btn-primary { background-color: #003366; color: white; }
         .btn-primary:disabled { background-color: #b0bec5; cursor: not-allowed; }
         .btn-secondary { background-color: #546e7a; color: white; }
-        .btn-transport-bil { background-color: #0277bd; color: white; }
+        .btn-add-transport { background-color: #0277bd; color: white; }
         .btn-pass { background-color: #6a1b9a; color: white; }
         .btn-meku { background-color: #2e7d32; color: white; }
         .btn-excel { background-color: #1b5e20; color: white; }
@@ -109,12 +109,6 @@
             <label for="gateTransport">2. Transport Type:</label>
             <select id="gateTransport" onchange="handleTransportSelect()">
                 <option value="">-- የትራንስፖርት አይነት ይምረጡ --</option>
-                <option value="Borkena">Borkena</option>
-                <option value="Dynamic">Dynamic</option>
-                <option value="Abat Tebabari">Abat Tebabari</option>
-                <option value="Borkena Tebabari">Borkena Tebabari</option>
-                <option value="Abat">Abat</option>
-                <option value="Bil">Bil</option>
             </select>
         </div>
     </div>
@@ -128,7 +122,7 @@
             <div class="top-bar-actions">
                 <button type="button" class="btn-pass" onclick="openPasswordChoiceModal()">🔑 Password አስገባ / ቀይር</button>
                 <button type="button" class="btn-secondary" onclick="resetSelection()">🔄 ድርጅት / ትራንስፖርት ቀይር</button>
-                <button type="button" class="btn-transport-bil" onclick="switchToBilTransport()">🚚 Bil</button>
+                <button type="button" class="btn-add-transport" onclick="promptAddCustomTransport(true)">➕ ትራንስፖርት ጨምር</button>
             </div>
         </div>
 
@@ -325,6 +319,59 @@
     const SPECIAL_RATE_B = "1.04682";
     const SPECIAL_RATE_D = "1.23519";
     const PASS_STORAGE_KEY = "borkena_custom_passwords_v1";
+    const CUSTOM_TRANSPORTS_KEY = "borkena_custom_transports_v1";
+    const BASE_TRANSPORTS = ["Borkena", "Dynamic", "Abat Tebabari", "Borkena Tebabari", "Abat"];
+    const ADD_NEW_TRANSPORT_VALUE = "__ADD_NEW_TRANSPORT__";
+
+    function loadTransportList() {
+        let custom = [];
+        try {
+            const raw = localStorage.getItem(CUSTOM_TRANSPORTS_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) custom = parsed;
+            }
+        } catch (e) {}
+        const merged = [...BASE_TRANSPORTS];
+        custom.forEach(t => {
+            const cleaned = String(t || "").trim();
+            if (cleaned && cleaned.toLowerCase() !== "bil" && !merged.some(m => m.toLowerCase() === cleaned.toLowerCase())) {
+                merged.push(cleaned);
+            }
+        });
+        return merged;
+    }
+
+    function saveCustomTransportName(newName) {
+        const cleaned = String(newName || "").trim();
+        if (!cleaned) return null;
+        const list = loadTransportList();
+        const existing = list.find(t => t.toLowerCase() === cleaned.toLowerCase());
+        if (existing) return existing;
+
+        let custom = [];
+        try {
+            const raw = localStorage.getItem(CUSTOM_TRANSPORTS_KEY);
+            if (raw) custom = JSON.parse(raw) || [];
+        } catch (e) {}
+        custom.push(cleaned);
+        localStorage.setItem(CUSTOM_TRANSPORTS_KEY, JSON.stringify(custom));
+        renderTransportOptions(cleaned);
+        return cleaned;
+    }
+
+    function renderTransportOptions(selectedValue = "") {
+        const selectEl = document.getElementById('gateTransport');
+        if (!selectEl) return;
+        const list = loadTransportList();
+        let html = '<option value="">-- የትራንስፖርት አይነት ይምረጡ --</option>';
+        list.forEach(tr => {
+            const sel = (tr === selectedValue) ? ' selected' : '';
+            html += `<option value="${tr}"${sel}>${tr}</option>`;
+        });
+        html += `<option value="${ADD_NEW_TRANSPORT_VALUE}">➕ አዲስ ትራንስፖርት ጨምር (Add New Transport)</option>`;
+        selectEl.innerHTML = html;
+    }
 
     function loadCustomPasswords() {
         const defaults = {
@@ -690,6 +737,7 @@
     let isApproved2 = false;
     let comment1Text = "";
     let comment2Text = "";
+    renderTransportOptions();
     setTodayDateField();
 
     function validateNumbersOnly(input, errorId) {
@@ -725,14 +773,51 @@
         let comp = document.getElementById('gateCompany').value;
         if (comp !== "") {
             currentCompany = comp;
+            renderTransportOptions();
             document.getElementById('transportGateGroup').style.display = "block";
         } else {
             document.getElementById('transportGateGroup').style.display = "none";
         }
     }
 
+    async function promptAddCustomTransport(enterWorkspace = true) {
+        const rawName = prompt("➕ አዲስ የትራንስፖርት ስም ያስገቡ (Add New Transport Name):");
+        if (rawName === null) {
+            if (!enterWorkspace) {
+                document.getElementById('gateTransport').value = "";
+            }
+            return;
+        }
+        const savedName = saveCustomTransportName(rawName);
+        if (!savedName) {
+            alert("⚠️ እባክዎ ትክክለኛ የትራንስፖርት ስም ያስገቡ!");
+            if (!enterWorkspace) {
+                document.getElementById('gateTransport').value = "";
+            }
+            return;
+        }
+
+        if (!currentCompany) {
+            const compVal = document.getElementById('gateCompany').value;
+            currentCompany = compVal || "Habesha";
+            document.getElementById('gateCompany').value = currentCompany;
+        }
+
+        currentTransport = savedName;
+        renderTransportOptions(savedName);
+        document.getElementById('displayCompany').innerText = currentCompany;
+        document.getElementById('displayTransport').innerText = currentTransport;
+        document.getElementById('selectionGate').style.display = "none";
+        document.getElementById('mainWorkspace').style.display = "block";
+        await loadQueueFromServer();
+    }
+
     async function handleTransportSelect() {
         let trans = document.getElementById('gateTransport').value;
+        if (trans === ADD_NEW_TRANSPORT_VALUE) {
+            await promptAddCustomTransport(false);
+            return;
+        }
         if (trans !== "" && currentCompany !== "") {
             currentTransport = trans;
             document.getElementById('displayCompany').innerText = currentCompany;
@@ -742,20 +827,6 @@
 
             await loadQueueFromServer();
         }
-    }
-
-    async function switchToBilTransport() {
-        if (!currentCompany) {
-            currentCompany = "Habesha";
-        }
-        currentTransport = "Bil";
-        document.getElementById('gateCompany').value = currentCompany;
-        document.getElementById('gateTransport').value = currentTransport;
-        document.getElementById('displayCompany').innerText = currentCompany;
-        document.getElementById('displayTransport').innerText = currentTransport;
-        document.getElementById('selectionGate').style.display = "none";
-        document.getElementById('mainWorkspace').style.display = "block";
-        await loadQueueFromServer();
     }
 
     function getLocalQueueKey() {
@@ -844,6 +915,7 @@
         document.getElementById('mainWorkspace').style.display = "none";
         document.getElementById('selectionGate').style.display = "block";
         document.getElementById('gateCompany').value = "";
+        renderTransportOptions();
         document.getElementById('gateTransport').value = "";
         document.getElementById('transportGateGroup').style.display = "none";
         queueList = [];
