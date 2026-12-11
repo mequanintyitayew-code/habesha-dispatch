@@ -1,17 +1,24 @@
 import os
-import sqlite3
 import json
+import psycopg2
+from psycopg2.extras import RealDictCursor
 from flask import Flask, send_from_directory, request, jsonify
 
 app = Flask(__name__, static_folder='.')
-DB_FILE = "habesha_database.db"
+DATABASE_URL = os.environ.get("DATABASE_URL")
+
+def get_db_connection():
+    conn = psycopg2.connect(DATABASE_URL)
+    return conn
 
 def init_db():
-    conn = sqlite3.connect(DB_FILE)
+    if not DATABASE_URL:
+        return
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS dispatch (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             company TEXT,
             transportType TEXT,
             fdc TEXT UNIQUE,
@@ -21,9 +28,9 @@ def init_db():
             orig TEXT,
             dealer TEXT,
             product TEXT,
-            litter REAL,
-            rate REAL,
-            transAmt REAL
+            litter DOUBLE PRECISION,
+            rate DOUBLE PRECISION,
+            transAmt DOUBLE PRECISION
         )
     ''')
     cursor.execute('''
@@ -37,6 +44,7 @@ def init_db():
         )
     ''')
     conn.commit()
+    cursor.close()
     conn.close()
 
 # Gunicorn በ Render ላይ ሲያስነሳው ዳታቤዙ እና ሠንጠረዦቹ መኖራቸውን ያረጋግጣል
@@ -48,35 +56,42 @@ def index():
 
 @app.route('/api/records', methods=['GET'])
 def get_records():
-    conn = sqlite3.connect(DB_FILE)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute("SELECT * FROM dispatch ORDER BY id ASC")
-    rows = [dict(row) for row in cursor.fetchall()]
+    rows = []
+    for row in cursor.fetchall():
+        item = dict(row)
+        # PostgreSQL column names በትንሽ ፊደል ስለሚመለሱ ከ borkena.html ጋር እንዲጣጣሙ
+        item['transportType'] = item.pop('transporttype', '')
+        item['transAmt'] = item.pop('transamt', 0)
+        rows.append(item)
+    cursor.close()
     conn.close()
     return jsonify(rows)
 
 @app.route('/api/check_fdc/<fdc_val>', methods=['GET'])
 def check_fdc(fdc_val):
-    conn = sqlite3.connect(DB_FILE)
+    conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id FROM dispatch WHERE fdc = ?", (fdc_val,))
+    cursor.execute("SELECT id FROM dispatch WHERE fdc = %s", (fdc_val,))
     exists = cursor.fetchone() is not None
+    cursor.close()
     conn.close()
     return jsonify({"exists": exists})
 
 @app.route('/api/queue', methods=['GET', 'POST'])
 def handle_pending_queue():
-    conn = sqlite3.connect(DB_FILE)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
 
     if request.method == 'GET':
         company = request.args.get('company', '')
         transport = request.args.get('transportType', '')
         key = f"{company}__{transport}"
-        cursor.execute("SELECT * FROM pending_queues WHERE queue_key = ?", (key,))
+        cursor.execute("SELECT * FROM pending_queues WHERE queue_key = %s", (key,))
         row = cursor.fetchone()
+        cursor.close()
         conn.close()
 
         if not row:
@@ -113,15 +128,16 @@ def handle_pending_queue():
 
     cursor.execute('''
         INSERT INTO pending_queues (queue_key, items_json, is_approved1, is_approved2, comment1_text, comment2_text)
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s, %s)
         ON CONFLICT(queue_key) DO UPDATE SET
-            items_json = excluded.items_json,
-            is_approved1 = excluded.is_approved1,
-            is_approved2 = excluded.is_approved2,
-            comment1_text = excluded.comment1_text,
-            comment2_text = excluded.comment2_text
+            items_json = EXCLUDED.items_json,
+            is_approved1 = EXCLUDED.is_approved1,
+            is_approved2 = EXCLUDED.is_approved2,
+            comment1_text = EXCLUDED.comment1_text,
+            comment2_text = EXCLUDED.comment2_text
     ''', (key, items_json, is_app1, is_app2, c1, c2))
     conn.commit()
+    cursor.close()
     conn.close()
     return jsonify({"status": "success"})
 
@@ -129,18 +145,18 @@ def handle_pending_queue():
 def save_batch():
     try:
         entries = request.get_json()
-        conn = sqlite3.connect(DB_FILE)
+        conn = get_db_connection()
         cursor = conn.cursor()
         
         for entry in entries:
             fdc_val = entry.get('fdc')
-            cursor.execute("SELECT id FROM dispatch WHERE fdc = ?", (fdc_val,))
+            cursor.execute("SELECT id FROM dispatch WHERE fdc = %s", (fdc_val,))
             if cursor.fetchone():
                 continue
             
             cursor.execute('''
                 INSERT INTO dispatch (company, transportType, fdc, date, plate, destin, orig, dealer, product, litter, rate, transAmt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ''', (
                 entry.get('company'), entry.get('transportType'), fdc_val,
                 entry.get('date'), entry.get('plate'), entry.get('destin'),
@@ -148,6 +164,7 @@ def save_batch():
                 entry.get('litter'), entry.get('rate'), entry.get('transAmt')
             ))
         conn.commit()
+        cursor.close()
         conn.close()
         return jsonify({"status": "success"})
     except Exception as e:
@@ -156,10 +173,11 @@ def save_batch():
 @app.route('/api/delete_record/<int:record_id>', methods=['DELETE'])
 def delete_record(record_id):
     try:
-        conn = sqlite3.connect(DB_FILE)
+        conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM dispatch WHERE id = ?", (record_id,))
+        cursor.execute("DELETE FROM dispatch WHERE id = %s", (record_id,))
         conn.commit()
+        cursor.close()
         conn.close()
         return jsonify({"status": "success"})
     except Exception as e:
